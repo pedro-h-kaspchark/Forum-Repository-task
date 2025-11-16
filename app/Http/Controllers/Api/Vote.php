@@ -3,40 +3,65 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vote;
-use App\Models\Forum;
+use App\Models\Comment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class VoteController extends Controller
 {
-    public function store(Request $request, $commentId)
+    public function store(Request $request)
     {
-        $request->validate(['type' => 'required|in:up,down']);
+        $validated = $request->validate([
+            'message_forum_id' => 'required|exists:comments,id',
+            'type' => 'required|in:good,bad',
+        ]);
 
-        $comment = Comment::findOrFail($commentId);
+        $comment = Comment::findOrFail($validated['message_forum_id']);
+        $userId = Auth::id();
 
-        $vote = $comment->votes()->updateOrCreate(
-            ['user_id' => auth()->id()],
-            ['type' => $request->type]
-        );
-
-        $comment->update(['votes_count' => $comment->votes()->sum(DB::raw("CASE WHEN type='up' THEN 1 WHEN type='down' THEN -1 ELSE 0 END"))]);
-
-        return response()->json(['message' => 'Voto registrado', 'vote' => $vote]);
-    }
-
-    public function destroy($forumId)
-    {
-        $vote = Vote::where('user_id', Auth::id())
-                    ->where('forum_id', $forumId)
+        $vote = Vote::where('message_forum_id', $comment->id)
+                    ->where('user_id', $userId)
                     ->first();
 
-        if (!$vote) {
-            return response()->json(['message' => 'Voto não encontrado'], 404);
+        if ($vote) {
+            $vote->update(['type' => $validated['type']]);
+        } else {
+            $vote = Vote::create([
+                'message_forum_id' => $comment->id,
+                'user_id' => $userId,
+                'type' => $validated['type'],
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Voto registrado com sucesso.',
+            'vote' => $vote
+        ]);
+    }
+
+    public function index($commentId)
+    {
+        $comment = Comment::findOrFail($commentId);
+
+        return response()->json([
+            'message_forum_id' => $comment->id,
+            'votes' => [
+                'good' => $comment->votes()->where('type', 'good')->count(),
+                'bad'  => $comment->votes()->where('type', 'bad')->count(),
+            ]
+        ]);
+    }
+
+    public function destroy($id)
+    {
+        $vote = Vote::findOrFail($id);
+
+        if ($vote->user_id !== Auth::id()) {
+            return response()->json(['message' => 'Você não pode remover este voto.'], 403);
         }
 
         $vote->delete();
 
-        return response()->json(['message' => 'Voto removido com sucesso']);
+        return response()->json(['message' => 'Voto removido com sucesso.']);
     }
 }

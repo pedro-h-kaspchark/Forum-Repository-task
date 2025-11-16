@@ -16,6 +16,15 @@ class Comment extends Model
         'user_id',
         'content',
         'parent_id',
+        'hidden',
+        'hidden_by',
+        'hidden_reason',
+        'hidden_at',
+    ];
+
+    protected $casts = [
+        'hidden' => 'boolean',
+        'hidden_at' => 'datetime',
     ];
 
     protected $appends = ['votes_count'];
@@ -42,14 +51,12 @@ class Comment extends Model
 
     public function votes(): HasMany
     {
-        return $this->hasMany(Vote::class);
+        return $this->hasMany(Vote::class, 'message_forum_id');
     }
 
     public function getVotesCountAttribute()
     {
-        return
-            $this->votes()->where('type', 'up')->count()
-            -
-            $this->votes()->where('type', 'down')->count();
+        return $this->votes()->where('type', 'good')->count()
+             - $this->votes()->where('type', 'bad')->count();
     }
 }
